@@ -28,7 +28,7 @@ com export opcional em JSON.
 | Skill | Produz | Onde grava |
 |---|---|---|
 | `generate-prd-for-feature` | PRD de **uma** feature | `docs/F<ID>-<slug>/PRD.md` |
-| `generate-high-level-design` | HLD: arquitetura, componentes, fluxos de requisição e dados, modelo de dados, interfaces, escalabilidade, segurança, observabilidade, riscos | `docs/HLD.md` (um por projeto) |
+| `generate-high-level-design` | HLD: arquitetura, componentes, fluxos de requisição e dados, modelo de dados, interfaces, escalabilidade, segurança, observabilidade, riscos. Em codebase existente, lê o código primeiro e só entrevista o que o código não responde | `docs/HLD.md` (um por projeto) |
 | `generate-feature-design-doc` | FDD: contratos públicos, matriz de erros, observabilidade | `docs/F<ID>-<slug>/FDD.md` |
 | `generate-deep-research-part-1` | Briefing de pesquisa (máx. 6 perguntas). Não faz a pesquisa | saída no chat |
 | `generate-deep-research-part-2` | Formata o resultado de uma pesquisa em 16 seções, sem resumir | saída no chat |
