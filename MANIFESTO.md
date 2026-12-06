@@ -10,15 +10,16 @@ produz. São ferramentas de invocação avulsa: uma pessoa chama, uma pessoa lê
 |---|---|
 | Origem | `javielrezende/ia-package`, branch `main` @ `5353d11` |
 | Data da extração | 20 set 2026 |
-| Conteúdo | 5 skills, 4 commands, 5 agents, 1 hook |
+| Conteúdo | 5 skills, 5 commands, 5 agents, 1 hook |
 | Estado | **cópia crua.** Não é um plugin instalável ainda — veja "O que falta para rodar" |
 
 ---
 
 ## Os três sub-fluxos
 
-Eles se conectam entre si (o FDD das entrevistas alimenta os dois commands de diagrama),
-mas cada um tem porta de entrada própria e pode ser usado sozinho.
+Eles se conectam entre si (o FDD das entrevistas alimenta os commands de diagrama por FDD;
+o HLD e o mapping dos ADRs alimentam o C4 a partir do código), mas cada um tem porta de
+entrada própria e pode ser usado sozinho.
 
 ### 1. Entrevistas — `skills/for-interviews/`
 
@@ -60,11 +61,12 @@ por isso re-rodar `/adr-generate` retoma o que falhou sem duplicar o que já pas
 O `adr-linker` **reescreve cabeçalhos de ADRs que já existiam**: o `/adr-generate` oferece
 rodá-lo no fim e só roda com o sim explícito.
 
-### 3. Diagramas a partir do FDD
+### 3. Diagramas
 
 | Command | Agent por trás | Produz |
 |---|---|---|
-| `/generate-c4-from-fdd <fdd.md> [pasta] [--no-images]` | `c4-diagram-generator` | `docs/c4/<nome>-c[1-4].puml` + `<nome>-c4.md`, e os PNG por default |
+| `/generate-c4-from-fdd <fdd.md> [pasta] [--no-images]` | `c4-diagram-generator` (modo fdd) | C4 de **uma feature**: `docs/c4/<nome>-c[1-4].puml` + `<nome>-c4.md`, e os PNG por default |
+| `/generate-c4-from-codebase [pasta] [--name=] [--context-dir=] [--container=<id>] [--code-level=<componente>] [--no-images]` | `c4-diagram-generator` (modo codebase) | C4 do **sistema**, a partir do código: `docs/c4/<nome>-c1.puml`, `<nome>-c2.puml`, um `<nome>-c3-<container>.puml` por container, `<nome>-c4-<componente>.puml` só sob pedido, e `<nome>-c4.md` com a rastreabilidade de cada elemento |
 | `/generate-mermaid-diagram-from-fdd <fdd.md> [pasta]` | `mermaid-diagram-generator` | `docs/mermaid/<nome>-diagrams.md` |
 
 **O nome base sai da feature, não do arquivo do FDD.** `docs/F03-video-upload/FDD.md` (ou
@@ -72,6 +74,12 @@ rodá-lo no fim e só roda com o sim explícito.
 `upload-de-video`. Um `FDD-<AAAA-MM-DD>.md` na raiz de `docs/` não diz de qual feature é, e
 o command pergunta o nome. Se os diagramas daquele nome já existirem, ele pergunta antes de
 sobrescrever.
+
+**C4 a partir do código.** Para projeto sem FDD. O código é a fonte de verdade; o HLD dá
+atores, sistemas externos e propósito (C1), o `docs/adrs/mapping.md` dá o ponto de partida
+dos containers e componentes, e os ADRs justificam escolhas nas notes. Nenhuma dessas
+fontes é obrigatória, mas a ordem que rende mais é **HLD → `/adr-analyze` → C4**. O nome
+base vem de `--name`, do título do HLD ou da pasta do repositório.
 
 ### Hook — `hooks/hooks.json`
 
@@ -114,7 +122,7 @@ uma subpasta não declarada:
 
 ```bash
 claude plugin validate .
-claude plugin details <nome>@<fonte>   # esperado: 5 skills, 4 commands, 5 agents, 1 hook
+claude plugin details <nome>@<fonte>   # esperado: 5 skills, 5 commands, 5 agents, 1 hook
 ```
 
 ## O que ficou no `ia-package` de propósito
@@ -151,8 +159,8 @@ que carrega peso: texto que outra peça vai procurar. Nestas skills, isso é:
 - **O placeholder `ADR-XXX`** e os nomes de estado do fluxo de ADRs (`must-document`,
   `consider`, `done`, `needs-input`) — o `/adr-generate` faz parse deles.
 - **`[NEEDS INPUT]`** — marcador deixado de propósito, procurado por hook.
-- **Os nomes de arquivo** — `<nome>-c[1-4].puml`, `<nome>-c4.md`, `<nome>-diagrams.md`,
-  `mapping.md`.
+- **Os nomes de arquivo** — `<nome>-c[1-4].puml`, `<nome>-c3-<container>.puml`,
+  `<nome>-c4-<componente>.puml`, `<nome>-c4.md`, `<nome>-diagrams.md`, `mapping.md`.
 
 Tudo que só é impresso para uma pessoa ler — perguntas da entrevista, avisos, aborts — é
 pt-BR. Ninguém faz parse dessas strings.
@@ -165,4 +173,4 @@ pt-BR. Ninguém faz parse dessas strings.
 - [ ] Decidir sobre os dois hooks que ficaram para trás (`flag-open-gaps.sh`, `pipeline-status.sh`)
 - [ ] Criar o `CLAUDE.md` de exemplo com a tabela de paths dos artefatos
 - [ ] Corrigir as duas referências penduradas
-- [ ] `claude plugin validate .` e conferir a contagem: **5 skills, 4 commands, 5 agents, 1 hook**
+- [ ] `claude plugin validate .` e conferir a contagem: **5 skills, 5 commands, 5 agents, 1 hook**
