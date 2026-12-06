@@ -10,7 +10,7 @@ produz. São ferramentas de invocação avulsa: uma pessoa chama, uma pessoa lê
 |---|---|
 | Origem | `javielrezende/ia-package`, branch `main` @ `5353d11` |
 | Data da extração | 20 set 2026 |
-| Conteúdo | 5 skills, 3 commands, 5 agents, 1 hook |
+| Conteúdo | 5 skills, 4 commands, 5 agents, 1 hook |
 | Estado | **cópia crua.** Não é um plugin instalável ainda — veja "O que falta para rodar" |
 
 ---
@@ -44,7 +44,7 @@ oferece sobrescrever, gravar com a data no nome, ou não gravar.
 
 | Fase | Peça | Produz |
 |---|---|---|
-| 1 e 2 — mapeamento e identificação | agent `adr-analyzer` | `docs/adrs/mapping.md`, depois `docs/adrs/potential-adrs/{must-document,consider}/<MODULE>/` |
+| 1 e 2 — mapeamento e identificação | command `/adr-analyze [MODULE_ID ...] [--project-dir=] [--context-dir=] [--output-dir=] [--remap]` → agent `adr-analyzer` | `docs/adrs/mapping.md` (sem mapping: Fase 1), depois `docs/adrs/potential-adrs/{must-document,consider}/<MODULE>/` (Fase 2, um módulo por vez, em sequência). Decisões do sistema inteiro (infra, framework, ORM, protocolo de API) vão para o módulo `CROSS`, uma vez só |
 | 3 — geração | command `/adr-generate [MODULE_ID ...] [--output-dir=] [--context-dir=] [--language=]` | ADRs formais em MADR, em `docs/adrs/generated/<MODULE>/` (ou `needs-input/` quando falta decisão de negócio, custo ou compliance para um humano responder) |
 | 3 bis — ligação | agent `adr-linker` | links Markdown bidirecionais entre os ADRs existentes |
 
@@ -114,7 +114,7 @@ uma subpasta não declarada:
 
 ```bash
 claude plugin validate .
-claude plugin details <nome>@<fonte>   # esperado: 5 skills, 3 commands, 5 agents, 1 hook
+claude plugin details <nome>@<fonte>   # esperado: 5 skills, 4 commands, 5 agents, 1 hook
 ```
 
 ## O que ficou no `ia-package` de propósito
@@ -165,4 +165,4 @@ pt-BR. Ninguém faz parse dessas strings.
 - [ ] Decidir sobre os dois hooks que ficaram para trás (`flag-open-gaps.sh`, `pipeline-status.sh`)
 - [ ] Criar o `CLAUDE.md` de exemplo com a tabela de paths dos artefatos
 - [ ] Corrigir as duas referências penduradas
-- [ ] `claude plugin validate .` e conferir a contagem: **5 skills, 3 commands, 5 agents, 1 hook**
+- [ ] `claude plugin validate .` e conferir a contagem: **5 skills, 4 commands, 5 agents, 1 hook**

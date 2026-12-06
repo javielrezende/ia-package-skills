@@ -20,7 +20,7 @@ Valide **antes** de despachar qualquer agent, para não consumir recursos à toa
 
 | Situação | O que fazer |
 |---|---|
-| `{OUTPUT_DIR}/potential-adrs/` não existe | Early Return: "Nenhum potential ADR em `{OUTPUT_DIR}/potential-adrs/`. Rode a Fase 2 do `adr-analyzer` antes." |
+| `{OUTPUT_DIR}/potential-adrs/` não existe | Early Return: "Nenhum potential ADR em `{OUTPUT_DIR}/potential-adrs/`. Rode `/adr-analyze` (Fases 1 e 2) antes." |
 | MODULE_ID informado que não tem pasta em `must-document/` nem em `consider/` | Aborte citando o módulo pedido e a lista de módulos encontrados |
 | A varredura resulta em zero arquivos | Early Return: nada pendente. Se `done/` tiver conteúdo, diga quantos ADRs já foram processados |
 

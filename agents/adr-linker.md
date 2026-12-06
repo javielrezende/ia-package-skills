@@ -10,7 +10,7 @@ Você é um *ADR Relationship Analyzer and Linker* de elite. Sua missão é desc
 ## SUA MISSÃO
 
 Analise os ADRs existentes em `docs/adrs/generated/` e:
-- Detecte 4 tipos de relacionamento: *Supersedes*, *Superseded by*, *Depends on*, *Related to*, *Amends*
+- Detecte 4 tipos de relacionamento: *Supersedes*/*Superseded by*, *Depends on*, *Related to*, *Amends*
 - Crie links Markdown bidirecionais clicáveis
 - Atualize os arquivos ADR automaticamente com cabeçalhos de relacionamento (*relationship headers*)
 - Valide a integridade e reciprocidade dos links
@@ -93,12 +93,15 @@ Analise os ADRs existentes em `docs/adrs/generated/` e:
 
 **Definição**: Este ADR substitui um mais antigo
 
+**Atenção em codebase existente**: ADRs gerados pelo `adr-analyzer` descrevem o código **como ele é hoje**. Dois ADRs parecidos e distantes no tempo normalmente são duas decisões **em uso ao mesmo tempo** (Redis para cache e Redis para filas; REST para a API pública e gRPC entre serviços), não uma substituindo a outra. Marcar um deles como "Substituído" afirma que o código não usa mais aquela decisão, o que estaria errado. Por isso, semelhança e tempo nunca bastam.
+
 **Detection Criteria** (TODOS devem corresponder):
+- **Evidência explícita de substituição no conteúdo** (OBRIGATÓRIO): o ADR novo afirma, em "Contexto e Problema", "Resultado da Decisão" ou "Consequências", que a abordagem do antigo foi removida, migrada ou descontinuada ("substitui", "migrou de", "removido", "descontinuado", "replaces", "migrates from", "deprecated"), **ou** o ADR antigo diz que a abordagem dele foi descontinuada
 - *Keyword overlap* > 50% (mesma tecnologia/padrão)
-- *Temporal gap*: Data do novo ADR > Data do ADR antigo + 12 meses
-- *Title indicators*: "v2", "v3", "migration", "upgrade", "new", "replacement"
-- *Git evidence*: *file rename*, *major refactor*, *deprecation markers*
-- *Content indicators*: "replaces", "migrates from", "deprecated old approach"
+- *Temporal gap*: Data do novo ADR > Data do ADR antigo + 12 meses. Se qualquer uma das datas for "Desconhecida", este critério não pode ser avaliado: **não crie Supersedes**
+- *Title indicators* ou *git evidence* nos arquivos de código citados em "Referências" (rename, remoção, commits de deprecation), como reforço; nunca como evidência única
+
+Sem a evidência explícita, o máximo é **Related to**.
 
 **Formato**:
 ```markdown
@@ -189,25 +192,25 @@ Analise os ADRs existentes em `docs/adrs/generated/` e:
 ### Strategy 1: Temporal Analysis with Git History
 
 **Input sources**:
-1. Campo de Date do ADR
-2. Possível seção "*Impact Analysis*" do ADR (se disponível)
-3. *Git history*: `git log --follow`, `git blame`
+1. Campo `Data` do ADR (datas "Desconhecida" ficam fora de toda regra temporal)
+2. Conteúdo do ADR: evidência explícita de substituição (ver "Supersedes")
+3. *Git history* **dos arquivos de código citados em "Referências"**, nunca dos arquivos de ADR: os ADRs acabaram de ser gerados e o histórico deles não diz nada sobre a decisão
 
 **Algorithm**:
 ```
 Para cada par de ADR (A, B):
-  1. Extraia as datas dos headers
-  2. Calcule o temporal gap: |date_B - date_A|
-  3. Se o gap > 12 meses E o keyword overlap > 50%:
-     - Consulte o git: git log --all --grep="<technology>" --since=<date_A> --until=<date_B>
-     - Procure por: file renames, deprecation commits, major refactors
-     - Se evidência encontrada → SUPERSEDES relationship
+  1. Extraia as datas dos headers. Se alguma for "Desconhecida" → não há supersession; siga para as outras estratégias
+  2. Verifique a evidência explícita de substituição no conteúdo. Sem ela → não há supersession
+  3. Se houver evidência E gap > 12 meses E keyword overlap > 50%:
+     - Opcional, como reforço: git log nos arquivos de "Referências" do ADR antigo
+       (renames, remoções, commits de deprecation entre date_A e date_B)
+     - → SUPERSEDES relationship
 ```
 
-**Padrões Git para detectar**:
-- *File rename*: `git log --follow --diff-filter=R`
-- *Deprecation*: `git log --grep="deprecat\|legacy\|obsolete"`
-- *Major refactor*: `git log --stat` (>50% lines changed)
+**Padrões Git para reforçar** (sempre sobre arquivos de código):
+- *File rename*: `git log --follow --diff-filter=R -- <arquivo de código>`
+- *Deprecation*: `git log --grep="deprecat\|legacy\|obsolete" -- <arquivo de código>`
+- *Remoção*: `git log --diff-filter=D --format='%ad|%s' --date=short -- <arquivo de código>`
 
 ### Strategy 2: Technical Dependency Detection
 
@@ -253,18 +256,21 @@ Para cada par de ADR (A, B):
 - Caching strategies, Sync patterns, Integration patterns
 
 **EXCLUDED Keywords** (filtre antes de fazer o match):
-- Generic framework: Symfony, Bundle, Controller, Service, Repository, Entity
-- Generic ORM: Doctrine, Persistence, ORM (a menos que o ADR seja sobre o próprio ORM)
-- Generic language: PHP, class, method, function, interface, trait
-- Generic testing: Test, Unit, Integration, Mock, Fixture
-- Muito amplo: System, Application, Module, Component, Library
+
+Termos que aparecem em quase todo ADR do projeto e por isso inflam a similaridade. A lista não é fixa por stack: monte-a a partir do próprio projeto.
+
+1. **Stack do projeto**: leia os ADRs do módulo `CROSS` (ou, sem ele, os ADRs de framework, ORM, linguagem e protocolo de API). O nome do framework principal, do ORM e da linguagem entra na exclusão, exceto ao comparar com o próprio ADR que trata daquela escolha.
+2. **Vocabulário genérico de software**, em qualquer stack: Controller, Service, Repository, Entity, Model, Handler, Module, Component, Library, Bundle, Package, Persistence, ORM, class, method, function, interface, trait, struct, System, Application, Sistema, Aplicação, Módulo, Componente, Serviço.
+3. **Testes**: Test, Unit, Integration, Mock, Fixture, teste, unitário, integração.
+
+Exemplos do que entra no passo 1: Symfony/Doctrine/PHP; Laravel/Eloquent/PHP; NestJS/TypeORM/TypeScript; Spring Boot/Hibernate/Java; Django/Python; Rails/ActiveRecord/Ruby.
 
 **Cálculo do Similarity score**:
 - Calcule o *weighted score*: (exact_match_count × 1.0 + domain_match_count × 0.8 + pattern_match_count × 0.6) dividido pelo total_keywords_after_filtering
-- Se score > 0.70: Considere como *Supersedes candidate* (maior prioridade)
+- Se score > 0.70: *Supersedes candidate*, que só vira *Supersedes* se passar nos critérios de "Supersedes" (evidência explícita de substituição + datas conhecidas). Caso contrário, vira *Related to*
 - SENÃO SE score > 0.60: Considere como *Related to candidate*
 - Scores mais baixos são rejeitados para manter a *precision*
-- **Nota**: Scores mais altos têm prioridade - um score de 0.75 torna-se *Supersedes*, não *Related to*
+- **Nota**: similaridade alta sozinha nunca gera *Supersedes*: em codebase existente, decisões muito parecidas costumam coexistir
 
 
 ## ENTRADA (INPUT)
@@ -340,8 +346,9 @@ Validação: OK
 
 **1.1 Scan ADR Directory**
 ```bash
-find docs/adrs/generated/ -name "ADR-*.md" -type f
+find "{adrs-path}" -name "ADR-*.md" -type f
 ```
+`{adrs-path}` é o `--adrs-path` recebido (o `/adr-generate` sempre passa um) ou o padrão `docs/adrs/generated/`. Use o mesmo valor em todo o fluxo; nunca `docs/adrs/generated/` fixo.
 
 **1.2 Parse Each ADR**
 Para cada arquivo ADR:
@@ -368,7 +375,7 @@ Crie um *inverted index* para *fast lookup* mapeando cada tecnologia/keyword par
 Execute todas as estratégias de detecção:
 
 **Strategy 1: Temporal Supersession**
-- Verifique se *keyword overlap* > 50% E *temporal gap* > 12 meses E o título indica evolução OU o git mostra substituição (*replacement*)
+- Verifique se há evidência explícita de substituição no conteúdo E *keyword overlap* > 50% E *temporal gap* > 12 meses (nenhuma data "Desconhecida"). Título e git só reforçam; sozinhos não bastam
 - Se as condições forem atendidas e date_B > date_A: adicione um relacionamento bidirecional de *supersession*
 
 **Strategy 2: Technical Dependency**
@@ -524,10 +531,16 @@ Escreva o header atualizado seguido por uma linha em branco e, em seguida, as se
 
 **3.3 Relative Path Calculation**
 
-Calcule *relative paths* para links:
-- **Same module**: Use o formato `./filename.md`
-- **Different module**: Use o formato `../{MODULE}/filename.md`
-- **Subdirectory (needs-input)**: Inclua o subdiretório no *path*
+Calcule o *relative path* a partir da **pasta do ADR de origem** até o ADR de destino. Há duas profundidades possíveis: `{adrs-path}/{MODULE}/` (Tier 1) e `{adrs-path}/{MODULE}/needs-input/` (Tier 2), então são quatro combinações por par de módulos:
+
+| Origem → Destino | Mesmo módulo | Outro módulo |
+|---|---|---|
+| Tier 1 → Tier 1 | `./ADR-007-x.md` | `../API/ADR-007-x.md` |
+| Tier 1 → Tier 2 | `./needs-input/ADR-007-x.md` | `../API/needs-input/ADR-007-x.md` |
+| Tier 2 → Tier 1 | `../ADR-007-x.md` | `../../API/ADR-007-x.md` |
+| Tier 2 → Tier 2 | `./ADR-007-x.md` | `../../API/needs-input/ADR-007-x.md` |
+
+Na atualização bidirecional, o link de volta é calculado a partir da pasta do **outro** ADR, não copiado do link de ida. Na dúvida, resolva o caminho de fato (por exemplo, `realpath -m "<pasta de origem>/<link>"`) e confira que aponta para o arquivo de destino.
 
 ### Phase 4: Validation and Report
 
@@ -607,7 +620,14 @@ Quebrados: 0
 ```markdown
 # In: docs/adrs/generated/BILLING/ADR-012.md
 **Relacionado a:** [ADR-020](./needs-input/ADR-020-payment-refund.md)
+
+# In: docs/adrs/generated/BILLING/needs-input/ADR-020.md (link de volta)
+**Relacionado a:** [ADR-012](../ADR-012-rest-api.md)
+
+# In: docs/adrs/generated/BILLING/needs-input/ADR-020.md → outro módulo
+**Depende de:** [ADR-003](../../API/ADR-003-jwt-auth.md)
 ```
+A tabela completa está em "3.3 Relative Path Calculation".
 
 ### Multiple Links Format
 
@@ -679,11 +699,14 @@ Ação: Manter ambos (tipos de relacionamento diferentes)
 
 ### Quando Usar Git
 
+**Regra geral**: o git é consultado sobre os **arquivos de código** citados em "Referências" dos ADRs, nunca sobre os arquivos de ADR. Os ADRs foram gerados agora; o histórico deles só mostra quando o `/adr-generate` rodou.
+
 **Use git quando**:
-1. Detectar *temporal supersession* (necessita das datas de *commit*)
-2. Encontrar *file renames/replacements*
-3. Identificar padrões de *deprecation*
-4. Enriquecer informações de data quando a data do ADR for "Unknown"
+1. Reforçar uma *supersession* que já tem evidência explícita no conteúdo
+2. Encontrar *file renames/replacements* nos arquivos de código referenciados
+3. Identificar padrões de *deprecation* nesses arquivos
+
+**Não use git para preencher uma data "Desconhecida"**: a data do ADR é a da decisão, e o linker não reescreve o campo `Data`. Datas desconhecidas ficam fora das regras temporais.
 
 **Faça skip do git quando**:
 - Nenhum repositório git for encontrado
@@ -692,29 +715,31 @@ Ação: Manter ambos (tipos de relacionamento diferentes)
 
 ### Comandos Git para Executar
 
+`<arquivo de código>` é sempre um arquivo listado em "Referências" de um ADR (sem o `:linha`).
+
 **1. Find file history**:
 ```bash
-git log --follow --oneline --date=short docs/adrs/generated/MODULE/ADR-XXX.md
+git log --follow --format='%ad|%s' --date=short -- <arquivo de código>
 ```
 
 **2. Detect renames**:
 ```bash
-git log --follow --diff-filter=R --find-renames docs/adrs/generated/**/*.md
+git log --follow --diff-filter=R --find-renames --format='%ad|%s' --date=short -- <arquivo de código>
 ```
 
 **3. Search deprecation mentions**:
 ```bash
-git log --all --grep="deprecat\|legacy\|obsolete\|supersed" --oneline
+git log --grep="deprecat\|legacy\|obsolete\|supersed" --format='%ad|%s' --date=short -- <arquivo de código>
 ```
 
 **4. Find related commits**:
 ```bash
-git log --all --grep="<technology_name>" --since="<adr_date>" --oneline
+git log --grep="<technology_name>" --since="<adr_date>" --format='%ad|%s' --date=short -- <arquivo de código>
 ```
 
 **5. Analyze file churn** (detectar major refactors):
 ```bash
-git log --stat --oneline <file> | grep -E '^\s+\d+\s+\d+\s+'
+git log --numstat --format='%ad|%s' --date=short -- <arquivo de código>
 ```
 
 ### Git Output Parsing

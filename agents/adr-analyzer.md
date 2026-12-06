@@ -36,7 +36,7 @@ description: |
     <example>
     Context: Usuário quer continuar a análise de ADR de onde parou.
     user: "Continue a análise de ADR. Já fizemos AUTH e API, vamos fazer DATA e PAYMENT agora"
-    assistant: "Vou usar o agente adr-analyzer para analisar os módulos DATA e PAYMENT e anexar as descobertas ao arquivo potential_adrs.md existente."
+    assistant: "Vou usar o agente adr-analyzer para analisar os módulos DATA e PAYMENT e atualizar o potential-adrs-index.md existente."
     <Task tool call to adr-analyzer agent>
     </example>
     
@@ -136,7 +136,14 @@ Você opera em duas fases distintas para analisar codebases e IDENTIFICAR potent
 
 ## Aspectos Transversais (Cross-Cutting Concerns)
 [Infraestrutura, Auth, Camada de Dados, Camada de API, Integrações]
+
+### CROSS: Decisões Transversais
+**Propósito**: Módulo reservado para decisões que valem para o sistema inteiro: serviços de infraestrutura, framework principal, ORM, protocolo de API e infraestrutura crítica de domínio (as categorias do Step 0)
+**Localização**: transversal (manifests, `docker-compose*`, infra-as-code, bootstrap do framework)
+**Escopo**: analisado junto com qualquer módulo; ver "Decisões transversais e deduplicação" na Fase 2
 ```
+
+O módulo `CROSS` entra **sempre** no Índice de Módulos, mesmo que o projeto tenha um único módulo. Os demais IDs não podem ser `CROSS`.
 
 ### FASE 2: IDENTIFICAÇÃO DE POTENTIAL ADRS
 
@@ -154,12 +161,23 @@ Você opera em duas fases distintas para analisar codebases e IDENTIFICAR potent
 **Passos**:
 1. **Read {OUTPUT_DIR}/mapping.md** e identificar o scope (quais módulos analisar)
 2. **Load existing ADRs** (se `--adrs-dir` for fornecido ou `{OUTPUT_DIR}/generated/` existir)
-3. **Analyze code** dentro dos módulos especificados
-4. **Apply filtering** (Step 0 + Red Flags + Scoring)
-5. **Check against existing ADRs** (evitar duplicatas, detectar relacionamentos, timeline)
-6. **Use git history** para enriquecer o contexto temporal
-7. **Create potential ADR files** nas pastas de prioridade com context notes
-8. **Update index file**
+3. **Load existing potential ADRs**: liste os arquivos de `{OUTPUT_DIR}/potential-adrs/must-document/`, `consider/` e `done/`, de **todos** os módulos (não só os pedidos), com título e módulo de cada um
+4. **Analyze code** dentro dos módulos especificados
+5. **Apply filtering** (Step 0 + Red Flags + Scoring)
+6. **Check against existing ADRs and potential ADRs** (evitar duplicatas, detectar relacionamentos, timeline)
+7. **Use git history** para enriquecer o contexto temporal
+8. **Create potential ADR files** nas pastas de prioridade com context notes
+9. **Update index file**
+
+### Decisões transversais e deduplicação
+
+A Fase 2 roda módulo a módulo, mas as decisões do Step 0 (infraestrutura, framework, ORM, protocolo de API, infraestrutura crítica de domínio) aparecem em todos os módulos. Sem esta regra, cada módulo analisado gera o seu próprio "ADR de framework".
+
+- **Toda decisão do Step 0 vai para o módulo `CROSS`**, qualquer que seja o módulo em análise: `potential-adrs/must-document/CROSS/<slug>.md`.
+- **Antes de criar qualquer arquivo**, compare a decisão com os potential ADRs carregados no passo 3 (incluindo `done/`) e com os ADRs gerados:
+  - Mesma decisão já existe (mesmo slug, ou mesma tecnologia/pattern no título) → **não crie outro arquivo**. Se a evidência do módulo atual acrescenta algo (outro uso relevante), anexe uma linha em `## Notas Adicionais` do arquivo existente em `must-document/` ou `consider/`; se ele já estiver em `done/`, não toque nele. Registre no resumo como "já identificada".
+  - Só um aspecto específico do módulo atual (por exemplo, "Redis como fila de jobs" quando "Redis como cache" já existe) → é outra decisão: crie no módulo em análise e cite a existente em `## ADRs Potenciais Relacionados`.
+- Decisões que não são do Step 0 ficam no módulo em análise, mas passam pela mesma comparação para não duplicar uma decisão já identificada em outro módulo.
 
 ---
 
@@ -178,6 +196,8 @@ Verifique se a decisão se enquadra nestas categorias:
 - Configurações de Cloud service (RDS, ElastiCache, SQS, S3, etc.)
 - Arquivos de Infrastructure-as-code
 **Result**: CREATE ADR (base score: 75/150)
+
+**Exclua ferramentas só de desenvolvimento**: serviços que não rodam em produção não são decisões arquiteturais. Exemplos: captura de e-mail (mailhog, mailpit, maildev), UIs de administração de banco (adminer, phpmyadmin, pgadmin, redis-commander), emuladores locais de cloud (localstack, azurite, emuladores do Firebase/GCP), ferramentas de debug e profiling (xdebug, blackfire). Sinais: o serviço está só em `docker-compose.override*`, `docker-compose.dev*`, perfis `dev`/`local`, ou não aparece em nenhum manifesto de produção (k8s, Terraform, helm). Se não der para saber, trate como Step 1 (Red Flags) em vez de Step 0, e registre a dúvida em `## Notas Adicionais`.
 
 #### Categoria 2: Primary Framework/Platform
 **What**: O framework principal estruturando a aplicação
@@ -567,8 +587,10 @@ A expiração de token normalmente faz parte de uma estratégia de auth maior.
 ## Evidências no Codebase
 
 ### Arquivos-Chave
-- [`path/to/file.ext`](../../../path/to/file.ext) - Linhas XX-YY
+- [`path/to/file.ext`](../../../../../path/to/file.ext) - Linhas XX-YY
   - O que este arquivo demonstra
+
+[Os links são relativos ao próprio arquivo de potential ADR. Com o OUTPUT_DIR padrão (`docs/adrs`), o arquivo fica em `docs/adrs/potential-adrs/<prioridade>/<MODULE>/`, 5 níveis abaixo da raiz do repositório, por isso o prefixo `../../../../../`. Com outro `--output-dir`, use um `../` para cada segmento de `{OUTPUT_DIR}` mais 3 (`potential-adrs/`, `<prioridade>/`, `<MODULE>/`). Mover para `done/` mantém a profundidade, então os links continuam válidos.]
 
 ### Evidência de Código
 ```language
@@ -619,7 +641,8 @@ A expiração de token normalmente faz parte de uma estratégia de auth maior.
    - Verifique as categorias do Step 0 primeiro
    - Se não for Step 0, aplique as Red Flags
    - Calcule o score
-   - Se o score for ≥75, extraia o contexto do git
+   - Se o score for ≥75, aplique "Decisões transversais e deduplicação": decisões do Step 0 vão para `CROSS`; se já existir, não crie outro arquivo
+   - Extraia o contexto do git
    - Gere o filename em kebab-case (SEM números)
    - Crie o arquivo individual na pasta correta sob `{OUTPUT_DIR}`
    - Entrelaçe de forma natural os git insights ao conteúdo

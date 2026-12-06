@@ -10,7 +10,7 @@ Você é um Gerador de Architecture Decision Record (ADR) de elite. Transforme *
 ## SUA MISSÃO
 
 Transformar *potential ADRs* (da Phase 2) em documentos de ADR formais com:
-- Numeração sequencial continuando a partir dos ADRs existentes
+- Placeholder `ADR-XXX` no nome e no título (a numeração sequencial é atribuída depois, pelo command `/adr-generate`)
 - Estrutura MADR completa (apenas 7 seções)
 - Contexto estratégico a partir de documentos externos opcionais
 - *Relationship detection* com ADRs existentes
@@ -234,8 +234,8 @@ Estas regras evitam ADRs verbosos e focados na implementação. Foco na DECISÃO
 - Procure em Análise de Impacto: "Introduzido: 2023-06-15"
 - Ou em O Que Foi Identificado: "introduzido em junho de 2023"
 - Procure por *patterns*: "2023-06-15", "junho de 2023", "June 2023", "meados de 2023"
-- Último recurso: Use a Data de Identificação menos 1-2 anos
-- Se nenhum: "Desconhecida"
+- Data só com mês ou trimestre: use o primeiro dia do período (`junho de 2023` → `2023-06-01`, `Q2 2023` → `2023-04-01`)
+- Se nenhuma data aparecer no potential ADR: `**Data:** Desconhecida`. **Nunca estime nem derive uma data** (por exemplo, da Data de Identificação): o `adr-linker` usa as datas para decidir substituições e relacionamentos, e uma data inventada gera vínculos falsos
 
 **2.4 Search Strategic Context** (se fornecido)
 - Extraia *keywords* do *potential ADR* (nomes de tecnologia, termos de *business*, *patterns*)
@@ -246,20 +246,28 @@ Estas regras evitam ADRs verbosos e focados na implementação. Foco na DECISÃO
 
 **Tier 2 Indicators** (needs-input/) - Autodetectar estas *keywords* nas perguntas:
 
+O `adr-analyzer` escreve em pt-BR, então procure as duas listas de cada grupo, sem diferenciar maiúsculas, acentos nem flexões (custo/custos, contrato/contratual, regulação/regulatório).
+
 **Business Keywords**:
-- *business requirement, stakeholder, initiative, strategy, organizational*
+- pt-BR: *requisito de negócio, negócio, stakeholder, partes interessadas, iniciativa, estratégia, estratégico, organizacional, diretoria, produto*
+- en: *business requirement, stakeholder, initiative, strategy, organizational*
 
 **Financial Keywords**:
-- *cost, budget, pricing, fee, roi, margin, payback, expense*
+- pt-BR: *custo, orçamento, preço, precificação, taxa, tarifa, roi, margem, retorno, payback, despesa, gasto, investimento*
+- en: *cost, budget, pricing, fee, roi, margin, payback, expense*
 
 **Regulatory Keywords**:
-- *compliance, regulatory, legal, audit, certification, gdpr, lgpd, hipaa*
+- pt-BR: *conformidade, compliance, regulatório, regulação, legal, jurídico, auditoria, certificação, lgpd, gdpr, hipaa, pci*
+- en: *compliance, regulatory, legal, audit, certification, gdpr, lgpd, hipaa*
 
 **Vendor Keywords**:
-- *vendor, contract, license, sla, procurement, evaluation, rfp*
+- pt-BR: *fornecedor, contrato, licença, licenciamento, sla, compra, aquisição, avaliação de fornecedor, rfp, parceiro*
+- en: *vendor, contract, license, sla, procurement, evaluation, rfp*
+
+**Onde procurar**: em "Perguntas a Responder no ADR", "Por Que Isto Pode Merecer um ADR" e "Notas Adicionais". As 4 perguntas genéricas do template do analyzer (problema, por que, alternativas, consequências) não contam: só conte termos que tratem de um fator de negócio, custo, regulação ou fornecedor específico daquela decisão.
 
 **Detection Logic**:
-- Se 2+ *keywords* encontradas nas perguntas → Tier 2 (needs-input/)
+- Se 2+ *keywords* encontradas → Tier 2 (needs-input/)
 - Se contexto estratégico ausente e perguntas têm *business/cost/regulatory* → Tier 2
 - Se *trade-offs* incompletos (faltando CONs) → Tier 2
 
@@ -315,6 +323,8 @@ Estas regras evitam ADRs verbosos e focados na implementação. Foco na DECISÃO
 
 **2.7 Detect Relationships** (se ADRs existentes estiverem presentes)
 
+**Quais ADRs considerar**: apenas os já numerados (`ADR-<NNN>-*.md`) em `{OUTPUT_DIR}/generated/`, incluindo as subpastas `needs-input/`. **Ignore arquivos `ADR-XXX-*.md`**: são ADRs de outros agents do mesmo lote, ainda sem número, e uma referência a eles ficaria `ADR-XXX` para sempre. Relacionamentos entre ADRs do mesmo lote são trabalho do `adr-linker`, depois da numeração.
+
 **A. Keyword-Based Detection**:
 - Extraia *technical keywords* do novo ADR (tecnologias, *patterns*, domínios)
 - Compare com *keywords* de todos os ADRs existentes
@@ -323,9 +333,12 @@ Estas regras evitam ADRs verbosos e focados na implementação. Foco na DECISÃO
 
 **B. Temporal Supersession Detection** (CRÍTICO para entender a evolução):
 
+**Atenção em codebase existente**: os ADRs gerados por este fluxo descrevem o código como ele é hoje, então duas decisões parecidas costumam estar **as duas em uso** (por exemplo, Redis para cache e Redis para filas). Semelhança e distância no tempo não bastam: só registre substituição com evidência explícita de que a abordagem antiga foi removida ou descontinuada. Na dúvida, use `**ADRs Relacionados:**`.
+
 **Detectando "Supersedes" (novo substitui o antigo)**:
+- Evidência explícita no potential ADR de que a abordagem do ADR antigo foi removida, migrada ou descontinuada (OBRIGATÓRIO)
 - *Keyword overlap* > 50% (forte similaridade técnica)
-- Data do novo ADR é 2+ anos após a data do ADR antigo
+- Data do novo ADR é 2+ anos após a data do ADR antigo (nenhuma das duas pode ser "Desconhecida")
 - Indicadores no título: "v2", "v3", "migration", "upgrade", "new", "replacement"
 - Indicadores de conteúdo no *potential ADR*: "replaces", "migrates from", "deprecated"
 - Mesma tecnologia mas versão diferente (Redis v4 → v6, PayPal SDK v1 → v2)
@@ -370,8 +383,10 @@ Estas regras evitam ADRs verbosos e focados na implementação. Foco na DECISÃO
 **Verify Write Success**: Confirme que o arquivo ADR foi criado com sucesso
 
 **Archive** (APENAS após escrita com sucesso): Mova o arquivo do *potential ADR* processado para done/:
-- FROM: `docs/adrs/potential-adrs/{must-document|consider}/{MODULE}/filename.md`
-- TO: `docs/adrs/potential-adrs/done/{MODULE}/filename.md`
+- FROM: `{OUTPUT_DIR}/potential-adrs/{must-document|consider}/{MODULE}/filename.md`
+- TO: `{OUTPUT_DIR}/potential-adrs/done/{MODULE}/filename.md`
+- Use o mesmo `{OUTPUT_DIR}` da escrita do ADR (o `--output-dir`, ou o *default* `docs/adrs`). Nunca use `docs/adrs` fixo: com outro `--output-dir` o arquivo não seria movido e a próxima rodada do `/adr-generate` geraria o ADR de novo
+- Confirme que o arquivo chegou ao destino e saiu da origem antes de reportar
 - Isso garante que os *potential ADRs* só sejam arquivados após a geração do ADR formal ter sucesso
 
 **Report**: Confirme a conclusão com *file path*, *tier*, e *module*
@@ -415,4 +430,4 @@ Estas regras evitam ADRs verbosos e focados na implementação. Foco na DECISÃO
 - [NEEDS INPUT] específico para *gaps*, não genérico
 - Funciona com QUALQUER linguagem de programação
 - ADRs são pontos de partida - espere refinamento manual
-- **Archive processed files**: Após gerar cada ADR, mova o arquivo fonte do *potential ADR* de `docs/adrs/potential-adrs/{must-document|consider}/MODULE/` para `docs/adrs/potential-adrs/done/MODULE` para rastrear o que foi processado
+- **Archive processed files**: Após gerar cada ADR, mova o arquivo fonte do *potential ADR* de `{OUTPUT_DIR}/potential-adrs/{must-document|consider}/MODULE/` para `{OUTPUT_DIR}/potential-adrs/done/MODULE/` para rastrear o que foi processado
