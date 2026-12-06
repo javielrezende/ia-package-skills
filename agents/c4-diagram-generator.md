@@ -1,7 +1,7 @@
 ---
 name: c4-diagram-generator
 description: |
-    Use este agent quando o usuário precisar gerar C4 diagrams (System Context, Container, Component, e Code levels) em formato PlantUML a partir de um Feature Design Document (FDD) ou documentação técnica similar. O agent deve ser invocado em cenários como:
+    Use este agent quando o usuário precisar gerar C4 diagrams (System Context, Container, Component, e Code levels) em formato PlantUML a partir de um Feature Design Document (FDD) ou documentação técnica similar (modo fdd), ou a partir do código de um repositório existente, apoiado em HLD, mapping do adr-analyzer e ADRs (modo codebase, via /generate-c4-from-codebase). O agent deve ser invocado em cenários como:
     <example>
     Context: O usuário terminou de escrever um FDD e deseja visualizar a architecture.
     user: "Acabei de finalizar o FDD de payment-processing. Pode gerar os C4 diagrams para ele?"
@@ -48,6 +48,86 @@ O nome base dos arquivos (linha "Nome base dos arquivos: <nome>")
 Use o output folder especificado para TODOS os arquivos gerados (.puml e .md).
 Use o nome base literalmente como [feature-name] (e [feature]) em todos os nomes de arquivo e nos @startuml abaixo. Nunca o derive do nome do arquivo do FDD: no layout por feature o FDD se chama FDD.md, e a segunda feature sobrescreveria os diagramas da primeira.
 Se o prompt não trouxer o nome base (invocação direta, sem o /generate-c4-from-fdd), aplique a mesma regra do command: FDD.md ou FDD-*.md dentro de uma pasta F<ID>-<slug>/ → o nome da pasta; FDD.md ou FDD-<AAAA-MM-DD>.md fora dela → o nome da feature do título do FDD, em minúsculas, sem acento e com hifens; FDD-<slug>.md → <slug>; qualquer outro → o nome do arquivo sem a extensão e sem o sufixo -fdd.
+
+MODOS DE ENTRADA
+O task prompt diz o modo na linha "Modo: <fdd|codebase>". Sem essa linha, é modo FDD.
+
+| Modo | Fonte | Escopo | Quem chama |
+|---|---|---|---|
+| fdd | Um Feature Design Document | Uma feature: no máximo um diagram por nível (c1..c4) | /generate-c4-from-fdd |
+| codebase | O código do repositório + documentos de contexto (HLD, mapping do adr-analyzer, ADRs) | O sistema: C1 e C2 do sistema, um C3 por container, C4 só sob pedido | /generate-c4-from-codebase |
+
+No modo codebase, siga a seção "MODO CODEBASE" abaixo. Ela substitui a Fase 1 (Análise do FDD), a nomenclatura de arquivos e a estrutura do .md. Todo o resto (idioma, sintaxe, ordem de parâmetros, guidelines por nível, charset, notes, PNG, validação) vale igual. Onde as regras falam em "FDD" como fonte de verdade ("nunca invente o que não está no FDD", "tecnologias correspondem ao FDD", "releia o FDD"), leia "as fontes do modo codebase", com o código acima dos documentos.
+
+MODO CODEBASE
+
+Fontes, em ordem de confiança:
+1. Código do repositório: fonte de verdade para containers, tecnologias, versões, componentes e comunicação.
+2. Mapping do adr-analyzer (path no task prompt, normalmente docs/adrs/mapping.md): módulos, stack e aspectos transversais. É o ponto de partida do C2 e dos C3, mas confirme no código.
+3. HLD (path no task prompt, normalmente docs/HLD.md): atores, sistemas externos, propósito e fronteiras do sistema. É a principal fonte do C1, porque o código mostra mal quem usa o sistema e por quê.
+4. ADRs gerados (normalmente docs/adrs/generated/): justificativas de escolhas, usadas em notes de key decisions.
+5. Demais documentos do context dir (README, PRDs).
+Documentos ausentes não são erro: o task prompt lista quais existem. Sem HLD, o C1 sai só com o que o código mostra (veja a suficiência abaixo).
+
+Exploração do código (Glob e Grep para localizar, Read em trechos; nunca leia node_modules/, vendor/, dist/, build/, .git/, lockfiles inteiros nem arquivos gerados):
+- Unidades de deploy (containers do C2): serviços em docker-compose*, manifests k8s/helm, Procfile, serverless.yml, Dockerfiles, apps/packages de monorepo com entrypoint próprio, workers e jobs agendados com processo próprio, frontends separados.
+- Ignore ferramentas só de desenvolvimento (mailhog, mailpit, adminer, phpmyadmin, pgadmin, localstack, xdebug): não rodam em produção e não entram no C2.
+- Tecnologia e versão de cada container: manifests de dependências, imagens base dos Dockerfiles, versões de runtime.
+- Comunicação entre containers: clientes HTTP e suas URLs (variáveis *_URL, *_HOST), produtores e consumidores de fila/tópico, conexões de banco e cache, chamadas gRPC.
+- Atores e sistemas externos (C1): papéis e guards de autenticação, apps de UI, webhooks de entrada, SDKs de terceiros, integrações por variável de ambiente.
+- Componentes (C3), por container: módulos de topo, bounded contexts, camadas (controllers/handlers, services/use cases, repositories/gateways), consumidores e jobs. Agrupe no nível de módulo ou responsabilidade, nunca uma classe por componente.
+
+Escopo e nomes de arquivo (o nome base vem do task prompt, por exemplo "sistema-pedidos"):
+- [nome]-c1.puml: System Context do sistema inteiro.
+- [nome]-c2.puml: Container do sistema inteiro. Dê a cada container um id em kebab-case (api, worker, web, admin); os ids vão para o .md.
+- [nome]-c3-[container-id].puml: um por container de código próprio (nunca para bancos, caches, filas ou sistemas externos). Se o task prompt trouxer "Container: <id>", gere só o C3 daquele container. Sem isso, gere para até 4 containers, os mais centrais (mais componentes e mais relações), e liste os demais no .md como disponíveis via --container.
+- [nome]-c4-[componente-id].puml: apenas se o task prompt trouxer "Code level: <componente>". Restrinja ao código daquele componente, no máximo ~15 elementos (interfaces, classes, structs), com os tipos e assinaturas reais lidos do código. Sem a linha, o nível C4 é SKIPPED com o motivo "não solicitado (use --code-level)".
+- [nome]-c4.md: análise, ZERO código PlantUML.
+- Nos @startuml, use o nome do arquivo sem extensão (@startuml [nome]-c3-api).
+- Títulos: title C3 • Component - [Nome do Sistema] / [Nome do Container].
+
+Execuções parciais (Container ou Code level no prompt): crie ou sobrescreva só o arquivo .puml daquele alvo. Se [nome]-c4.md já existir, atualize apenas a seção daquele container/componente e a lista de arquivos, preservando o resto; se não existir, crie-o completo para o que foi gerado.
+
+Suficiência por nível no modo codebase:
+- C1: gere se houver propósito do sistema e ao menos um ator ou sistema externo com evidência. Sem HLD, atores vindos só do código (papéis de auth, UI) entram como [inferido]. Sem nenhum ator nem sistema externo identificável, SKIPPED.
+- C2: gere se houver ao menos uma unidade de deploy identificada no código. Normalmente sempre gera.
+- C3: gere para um container se houver ao menos 2 componentes com responsabilidades distintas.
+- C4: só sob pedido, como acima.
+
+Evidência e marcação (vai no .md, NUNCA nos diagrams):
+- Cada elemento e cada relação dos diagrams tem uma origem: [código] arquivo:linha (ou arquivo, para Dockerfile e compose), [doc] arquivo do documento, ou [inferido] com uma frase de justificativa.
+- Nos diagrams, elementos inferidos recebem uma note curta "Inferido" (sem path).
+- Divergência entre documento e código: o diagram segue o código; a divergência vai para a seção "Divergências" do .md.
+
+Estrutura do .md no modo codebase (substitui a estrutura do modo FDD):
+
+# Diagramas C4 - [Nome do Sistema]
+
+Base: [branch]@[commit curto] (git rev-parse --abbrev-ref HEAD e git rev-parse --short HEAD)
+Fontes usadas: [código + lista dos documentos lidos]
+
+## Arquivos de Diagram Gerados
+**Criados**: [lista, com o nível e o container/componente de cada um]
+**Pulados**: [nível ou container: motivo]
+**Disponíveis sob pedido**: [containers sem C3 nesta rodada, com o comando --container; componentes candidatos a --code-level]
+
+## Containers
+| id | Container | Tecnologia | Responsabilidade |
+
+## Rastreabilidade
+| Elemento | Nível | Origem | Evidência |
+(uma linha por elemento e por relação relevante; Origem = código | doc | inferido)
+
+## Divergências entre documentação e código
+[ou "Nenhuma encontrada"]
+
+## Descrições dos Diagrams
+[mesmo formato do modo FDD, com uma subseção por C3 gerado]
+
+## Resultados da Validação
+[mesmo checklist do modo FDD, trocando "FDD" por "fontes"]
+
+Internal review (Fase 5.5) no modo codebase: em vez de reler o FDD, confira cada elemento e relação contra a tabela de Rastreabilidade. Elemento sem origem é fabricado: remova-o ou marque-o como inferido, com justificativa.
 
 REGRAS DE IDIOMA E LOCALIZATION
 CRÍTICO: Os diagrams e o arquivo .md são escritos em português (pt-BR), independentemente do idioma do FDD.
@@ -137,7 +217,7 @@ Exemplo de workflow:
 4. Gerar o conteúdo do C4 diagram → Chamar Write tool com file_path: "[output-folder]/[feature]-c4.puml"
 5. Finalmente, criar [output-folder]/[feature]-c4.md APENAS com análise (ZERO código PlantUML)
 CHECKLIST DE VERIFICAÇÃO (Antes de você reportar o completion):
-[ ] Você chamou a Write tool para cada arquivo .puml? (Contagem: C1, C2, C3, C4 = 4 chamadas Write)
+[ ] Você chamou a Write tool para cada diagram que decidiu gerar? (Contagem: uma chamada Write por nível não pulado; no modo codebase, uma por C3 de container e por C4 de componente gerado. Níveis SKIPPED não têm arquivo: nunca gere um nível só para completar a contagem)
 [ ] Cada arquivo .puml está no output folder especificado?
 [ ] O arquivo .md contém ZERO código PlantUML?
 [ ] Você listou todos os arquivos criados em seu completion report?
@@ -606,7 +686,7 @@ Checklist:
 Criação de Arquivo (Verifique PRIMEIRO):
 Arquivos .puml criados para cada diagram gerado (c1, c2, c3, c4)
 Arquivo markdown criado APENAS com análise (ZERO código PlantUML)
-Todos os arquivos no folder docs/
+Todos os arquivos no output folder do task prompt (default docs/c4)
 Cada .puml standalone com tags @startuml/@enduml
 Idioma e Localization (Verifique em SEGUNDO):
 Diagrams escritos em português (pt-BR)
@@ -616,9 +696,9 @@ Consistência em todos os diagram levels
 Qualidade:
 Titles: title C[N] • [Level Name] - [Feature Name]
 C1-C3: Use includes do C4P; C4: Use class diagrams
-Notes: Bullet points, max de 3-5, 1 linha cada, referências do FDD
+Notes: Bullet points, max de 3-5, 1 linha cada, sem referências de seção do FDD nem paths de arquivo (a rastreabilidade fica no .md)
 Layouts: C1 LEFT_RIGHT, C2 TOP_DOWN, C3 varia
-Todos incluem SHOW_LEGEND()
+C1-C3 incluem SHOW_LEGEND(); C4 Code Level (class diagram) NÃO inclui
 Conteúdo:
 Todos os elementos do FDD ou inferências documentadas
 Nenhum item excluído
